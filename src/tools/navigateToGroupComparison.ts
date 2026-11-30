@@ -35,6 +35,7 @@ import {
 import { getApiBaseUrl } from './shared/config.js';
 import { loadPrompt } from './shared/promptLoader.js';
 import { getGroupComparisonPageDescription } from './shared/pageDescriptions.js';
+import { checkSurvivalData } from './shared/survivalData.js';
 
 /**
  * Tool definition schema (without description, which is loaded at startup)
@@ -248,6 +249,11 @@ export async function navigateToGroupComparison(
         tab,
         selectedGene,
     } = input;
+
+    if (tab === 'survival') {
+        const survivalProblem = await checkSurvivalData(studyIds);
+        if (survivalProblem) throw new Error(survivalProblem);
+    }
 
     // Validate: at most one unselected group
     const unselectedGroups = filterGroups.filter(

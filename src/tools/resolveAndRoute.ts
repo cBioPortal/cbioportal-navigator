@@ -30,6 +30,7 @@ import { createDataResponse, createErrorResponse } from './shared/responses.js';
 import type { ToolResponse } from './shared/types.js';
 import { loadPrompt } from './shared/promptLoader.js';
 import { buildCBioPortalPageUrl } from './shared/cbioportalUrlBuilder.js';
+import { hasSurvivalAttributePair } from './shared/survivalData.js';
 
 /**
  * Tool definition schema (without description, which is loaded at startup)
@@ -410,19 +411,7 @@ function computeAvailableComparisonTabs(
 ): string[] {
     const tabs: string[] = ['overlap', 'clinical'];
 
-    // Survival: need at least one paired PREFIX_STATUS + PREFIX_MONTHS
-    const statusPrefixes = new Set(
-        clinicalAttributeIds
-            .filter((id) => id.endsWith('_STATUS'))
-            .map((id) => id.slice(0, -'_STATUS'.length))
-    );
-    if (
-        clinicalAttributeIds.some(
-            (id) =>
-                id.endsWith('_MONTHS') &&
-                statusPrefixes.has(id.slice(0, -'_MONTHS'.length))
-        )
-    ) {
+    if (hasSurvivalAttributePair(clinicalAttributeIds)) {
         tabs.push('survival');
     }
 

@@ -55,6 +55,7 @@ import { validateTabAvailability } from './studyView/validateStudyViewTab.js';
 import { getResultsViewPageDescription } from './shared/pageDescriptions.js';
 import * as oqlParser from './resultsView/oql-parser.js';
 import { checkOql } from './resultsView/oqlChecks.js';
+import { checkSurvivalData } from './shared/survivalData.js';
 
 const OQL_REFERENCE_URL = 'https://docs.cbioportal.org/user-guide/oql/';
 
@@ -343,6 +344,15 @@ async function navigateToResultsView(
         console.warn(
             `Some genes were invalid and skipped: ${invalidGenes.join(', ')}`
         );
+    }
+
+    if (params.tab === 'survival' || params.tab === 'comparison/survival') {
+        const survivalProblem = await checkSurvivalData(studyIds);
+        if (survivalProblem) {
+            return createErrorResponse(survivalProblem, {
+                requestedTab: params.tab,
+            });
+        }
     }
 
     // Validate cnSegments tab availability (requires actual segment data)
