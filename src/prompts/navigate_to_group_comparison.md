@@ -35,7 +35,7 @@ Array of study IDs from router response. Cross-study supported, but any clinical
 ### groups (required)
 Array of groups (≥ 2). Two group types:
 - **Filter group:** `{ name, studyViewFilter }` — samples matching the filter. If `studyIds` is included in a group's `studyViewFilter`, only samples from those studies are included in that group; otherwise the top-level `studyIds` applies.
-- **Unselected group:** `{ name, isUnselected: true }` — samples in the cohort NOT matched by any other group (complement). At most one group may be unselected.
+- **Unselected group:** `{ name, isUnselected: true }` — samples in the cohort NOT matched by any other group (complement). At most one group may be unselected. It takes no `studyViewFilter` of its own; to restrict it (e.g. to mutation-profiled samples), put that filter in the top-level `studyViewFilter`.
 
 Use for clinical attribute splits (one group per value/range, including merged values like T1+T2 vs T3+T4, or an "NA"/missing-data group), cohort-relative splits of continuous values (gene expression/protein/methylation/clinical NUMBER attributes — use `bins` from `get_studyviewfilter_options`), gene-based splits, wildtype/unaltered comparisons, or multi-cohort comparisons. Can be combined with `studyViewFilter` for global pre-filtering.
 
@@ -336,3 +336,4 @@ Use when grouping within a single multi-cancer study. Call `get_studyviewfilter_
 | < 2 groups | Schema requires minimum 2 groups | Provide at least 2 groups |
 | No unselected samples | All cohort samples covered by other groups | Check filter logic |
 | Multiple unselected | More than one group with `isUnselected: true` | Only one complement group allowed |
+| Group "X" sets both isUnselected and studyViewFilter | A complement group was given its own filter | Move that filter to the top-level `studyViewFilter` |

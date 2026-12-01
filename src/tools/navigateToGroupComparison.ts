@@ -48,30 +48,21 @@ const inputSchema = {
         ),
     groups: z
         .array(
-            z.union([
-                z.object({
-                    name: z
-                        .string()
-                        .min(1)
-                        .describe('Display name for this group'),
-                    studyViewFilter: z
-                        .record(z.string(), z.any())
-                        .describe(
-                            'StudyViewFilter defining which samples belong to this group. studyIds are auto-injected.'
-                        ),
-                }),
-                z.object({
-                    name: z
-                        .string()
-                        .min(1)
-                        .describe('Display name for this group'),
-                    isUnselected: z
-                        .literal(true)
-                        .describe(
-                            'If true, this group contains all samples in the cohort NOT matched by any other group. Exactly one group may have isUnselected: true. Cannot be combined with studyViewFilter.'
-                        ),
-                }),
-            ])
+            z.object({
+                name: z.string().min(1).describe('Display name for this group'),
+                studyViewFilter: z
+                    .record(z.string(), z.any())
+                    .optional()
+                    .describe(
+                        'StudyViewFilter defining which samples belong to this group. studyIds are auto-injected. Omit when isUnselected is true.'
+                    ),
+                isUnselected: z
+                    .literal(true)
+                    .optional()
+                    .describe(
+                        'If true, this group contains all samples in the cohort (after the top-level studyViewFilter) NOT matched by any other group. Exactly one group may have isUnselected: true. Cannot be combined with studyViewFilter: to restrict the complement (e.g. to mutation-profiled samples), put that filter in the top-level studyViewFilter.'
+                    ),
+            })
         )
         .min(2)
         .describe(
@@ -125,9 +116,57 @@ export type UnselectedGroup = {
 
 export type GroupDefinition = FilterGroup | UnselectedGroup;
 
+export type GroupInput = {
+    name: string;
+    studyViewFilter?: Record<string, any>;
+    isUnselected?: true;
+};
+
+/**
+ * Split groups into filter-based groups and the (optional) complement group.
+ *
+ * @throws Error if a group sets both or neither of studyViewFilter and
+ *   isUnselected, or if more than one group is isUnselected
+ */
+export function partitionGroups(groups: GroupInput[]): {
+    filterGroups: FilterGroup[];
+    unselectedGroup: UnselectedGroup | null;
+} {
+    const filterGroups: FilterGroup[] = [];
+    const unselectedGroups: UnselectedGroup[] = [];
+    for (const g of groups) {
+        if (g.isUnselected && g.studyViewFilter) {
+            throw new Error(
+                `Group "${g.name}" sets both isUnselected and studyViewFilter. ` +
+                    'An isUnselected group is the complement of the other groups ' +
+                    'within the cohort, so it takes no filter of its own. To ' +
+                    'restrict it (e.g. to mutation-profiled samples), move that ' +
+                    'filter to the top-level studyViewFilter, which applies to ' +
+                    'every group.'
+            );
+        }
+        if (g.isUnselected) {
+            unselectedGroups.push({ name: g.name, isUnselected: true });
+        } else if (g.studyViewFilter) {
+            filterGroups.push({
+                name: g.name,
+                studyViewFilter: g.studyViewFilter,
+            });
+        } else {
+            throw new Error(
+                `Group "${g.name}" needs either a studyViewFilter or isUnselected: true.`
+            );
+        }
+    }
+    if (unselectedGroups.length > 1) {
+        throw new Error('At most one group may have isUnselected: true');
+    }
+    return { filterGroups, unselectedGroup: unselectedGroups[0] ?? null };
+}
+
 export type NavigateToGroupComparisonInput = {
     studyIds: z.infer<typeof inputSchema.studyIds>;
-    groups: GroupDefinition[];
+    groups: GroupInput[];
     studyViewFilter?: z.infer<typeof inputSchema.studyViewFilter>;
     tab?: string;
     selectedGene?: string;
@@ -243,24 +282,14 @@ export async function navigateToGroupComparison(
 ): Promise<GroupComparisonResult> {
     const {
         studyIds,
-        groups: filterGroups,
+        groups,
         studyViewFilter: globalFilter,
         tab,
         selectedGene,
     } = input;
 
-    // Validate: at most one unselected group
-    const unselectedGroups = filterGroups.filter(
-        (g): g is UnselectedGroup => 'isUnselected' in g && g.isUnselected
-    );
-    if (unselectedGroups.length > 1) {
-        throw new Error('At most one group may have isUnselected: true');
-    }
-    const unselectedGroup = unselectedGroups[0] ?? null;
-
-    const selectedFilterGroups = filterGroups.filter(
-        (g): g is FilterGroup => !('isUnselected' in g)
-    );
+    const { filterGroups: selectedFilterGroups, unselectedGroup } =
+        partitionGroups(groups);
 
     // Fetch samples for each filter-based group in parallel
     const groupSamples = await Promise.all(
