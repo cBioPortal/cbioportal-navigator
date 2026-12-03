@@ -118,8 +118,9 @@ studies the caller can see.
 - `none` (default): no credentials. For portals with public data.
 - `dat`: for private instances (`authenticate=saml`/`oauth2` with
   `dat.method` set). Every request must carry the data access token the caller
-  downloaded from the portal in the `x-auth-token` header; requests without it
-  get HTTP 401.
+  downloaded from the portal in the `x-auth-token` header. The navigator checks
+  it with the portal first; requests without a token, or with one the portal
+  refuses, get HTTP 401.
 - `oauth`: MCP clients (Claude.ai, Claude Desktop, Claude Code, ...) sign in
   through the navigator, which delegates the login to an upstream OpenID Connect
   provider such as Google. Identifies the caller (`client_kind:oauth`,
