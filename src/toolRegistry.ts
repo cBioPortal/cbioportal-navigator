@@ -91,7 +91,7 @@ export function registerTools(server: McpServer): void {
                 // Every cBioPortal call made by this tool carries the
                 // caller's own token, if any (see portalAuth.ts).
                 const token =
-                    authMode === 'header'
+                    authMode === 'dat'
                         ? normalizeToken(
                               extra?.requestInfo?.headers?.[TOKEN_HEADER]
                           )

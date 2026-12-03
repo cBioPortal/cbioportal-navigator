@@ -29,7 +29,7 @@ services:
       - CBIOPORTAL_BASE_URL=https://www.cbioportal.org
 
       # Private instance: require each caller's cBioPortal token (x-auth-token header)
-      # - MCP_AUTH_MODE=header
+      # - MCP_AUTH_MODE=dat
 
     ports:
       - "8002:8002"

@@ -7,7 +7,7 @@
  * cBioPortal decides what that caller can see.
  *
  * Where the token comes from:
- * - HTTP mode, `MCP_AUTH_MODE=header`: the `x-auth-token` request header.
+ * - HTTP mode, `MCP_AUTH_MODE=dat`: the `x-auth-token` request header.
  *   index.ts rejects requests without it before any tool runs.
  * - HTTP mode, `MCP_AUTH_MODE=none` (default): no token is forwarded.
  * - HTTP mode, `MCP_AUTH_MODE=oauth`: the upstream refresh token from the
@@ -25,12 +25,12 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-export type AuthMode = 'none' | 'header' | 'oauth';
+export type AuthMode = 'none' | 'dat' | 'oauth';
 
 /** Request header carrying the caller's cBioPortal data access token. */
 export const TOKEN_HEADER = 'x-auth-token';
 
-const AUTH_MODES: AuthMode[] = ['none', 'header', 'oauth'];
+const AUTH_MODES: AuthMode[] = ['none', 'dat', 'oauth'];
 
 export function getAuthMode(): AuthMode {
     const mode = (process.env.MCP_AUTH_MODE || 'none').trim().toLowerCase();

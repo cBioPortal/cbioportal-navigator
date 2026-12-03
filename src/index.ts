@@ -14,7 +14,7 @@
  *   sessions), e.g. an internal hostname; defaults to `CBIOPORTAL_BASE_URL`
  * - `PORT`: HTTP server port, defaults to 8002 (HTTP mode only)
  * - `MCP_AUTH_MODE`: HTTP mode only. `none` (default) forwards no credentials;
- *   `header` requires each request to carry the caller's cBioPortal data access
+ *   `dat` requires each request to carry the caller's cBioPortal data access
  *   token in `x-auth-token` and forwards it to cBioPortal; `oauth` requires an
  *   OAuth access token issued by this server after an upstream OIDC login
  *   (see oauth/config.ts for its settings) and forwards the upstream refresh
@@ -113,7 +113,7 @@ async function startHttp() {
         });
     });
 
-    // Header mode: reject requests without a token before any MCP handling,
+    // dat mode: reject requests without a token before any MCP handling,
     // so a misconfigured connection fails at connect time, not mid-chat.
     const requireTokenHeader = (
         req: express.Request,
@@ -130,7 +130,7 @@ async function startHttp() {
             id: null,
         });
     };
-    if (authMode === 'header') {
+    if (authMode === 'dat') {
         app.post('/mcp', requireTokenHeader);
     }
     if (authMode === 'oauth') {

@@ -16,7 +16,7 @@ environment).
 |---|---|---|
 | Public cBioPortal, in-cluster client such as LibreChat | `none` | nothing |
 | Public cBioPortal, Claude clients connect directly and must sign in (usage attributed to a verified user) | `oauth` | OAuth access token (handled by the client) |
-| Private cBioPortal (login required), each user connects with their own portal token | `header` | `x-auth-token: <portal token>` |
+| Private cBioPortal (login required, `dat.method` set), each user connects with the data access token they download from the portal | `dat` | `x-auth-token: <data access token>` |
 | Private cBioPortal with `dat.method=oauth2`, users sign in with the portal's identity provider | `oauth` with `OAUTH_FORWARD_REFRESH_TOKEN=true` | OAuth access token (handled by the client) |
 | One user on their own machine (Claude Desktop over stdio) | stdio, `CBIOPORTAL_TOKEN` | – |
 
@@ -26,7 +26,12 @@ caller can see (a denied study returns a 403 message, keyword search only
 lists permitted studies). In `oauth` mode the only portal token is the one
 from the caller's sign-in, forwarded with `OAUTH_FORWARD_REFRESH_TOKEN=true`;
 without it, `oauth` mode is for portals with public data. `x-auth-token` is
-not read in `oauth` mode, so portals with `dat.method=uuid` use `header`.
+not read in `oauth` mode, so portals with `dat.method=uuid` use `dat`.
+
+`dat` works with any portal that issues data access tokens (`dat.method=uuid`
+or `oauth2`); the user downloads the token. With `dat.method=oauth2`, `oauth`
+with forwarding gets the same kind of token from the sign-in instead, so
+users download nothing.
 
 ## Requirements for every mode
 
@@ -45,7 +50,7 @@ No credentials. Suitable only for a portal with public data. This is the
 current in-cluster deployment for LibreChat
 (`http://cbioportal-navigator:80/mcp`) and stays as it is.
 
-## `header`
+## `dat`
 
 ### cBioPortal instance
 
@@ -70,7 +75,7 @@ Users download their token from the portal (user menu > Data Access Token).
 
 ```
 MCP_TRANSPORT=http
-MCP_AUTH_MODE=header
+MCP_AUTH_MODE=dat
 CBIOPORTAL_BASE_URL=https://cbioportal.example.org
 ```
 
@@ -113,7 +118,7 @@ On `mcp.cbioportal.org` those root paths already belong to the cBioPortal DB
 MCP's OAuth service, so the navigator's sign-in would be routed there.
 `MCP_PUBLIC_URL` with a path is rejected at startup.
 
-`none` and `header` deployments only use `/mcp` and are fine under a prefix.
+`none` and `dat` deployments only use `/mcp` and are fine under a prefix.
 
 ### Ingress
 
@@ -260,10 +265,10 @@ HOST=https://navigator.example.org
 
 curl -s $HOST/health                       # authMode as configured
 
-# header / oauth: /mcp without credentials must be refused
+# dat / oauth: /mcp without credentials must be refused
 curl -si -X POST $HOST/mcp -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | head -5
-# header: 401 "Missing x-auth-token header"
+# dat:   401 "Missing x-auth-token header"
 # oauth:  401 with WWW-Authenticate: Bearer ... resource_metadata="$HOST/.well-known/oauth-protected-resource/mcp"
 
 # oauth: metadata must name the public host, not an internal one or a prefix

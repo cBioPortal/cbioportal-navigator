@@ -105,7 +105,7 @@ environment:
 | `CBIOPORTAL_API_URL` | Address the navigator itself uses for cBioPortal API calls and session creation, e.g. an internal hostname when it runs next to the portal and can't reach the public URL. Links returned to users always use `CBIOPORTAL_BASE_URL` | `CBIOPORTAL_BASE_URL` |
 | `MCP_TRANSPORT` | Transport mode (`stdio` or `http`) | `stdio` |
 | `PORT` | HTTP server port (HTTP mode only) | `8002` |
-| `MCP_AUTH_MODE` | HTTP mode only: `none`, `header`, or `oauth`. See [Authentication](#authentication) | `none` |
+| `MCP_AUTH_MODE` | HTTP mode only: `none`, `dat`, or `oauth`. See [Authentication](#authentication) | `none` |
 | `CBIOPORTAL_TOKEN` | stdio mode only: cBioPortal data access token sent on every cBioPortal request | – |
 
 ### Authentication
@@ -116,9 +116,10 @@ it is forwarded on every cBioPortal request, and the portal decides which
 studies the caller can see.
 
 - `none` (default): no credentials. For portals with public data.
-- `header`: for private instances (`authenticate=saml`/`oauth2` with
-  `dat.method` set). Every request must carry the caller's portal token in the
-  `x-auth-token` header; requests without it get HTTP 401.
+- `dat`: for private instances (`authenticate=saml`/`oauth2` with
+  `dat.method` set). Every request must carry the data access token the caller
+  downloaded from the portal in the `x-auth-token` header; requests without it
+  get HTTP 401.
 - `oauth`: MCP clients (Claude.ai, Claude Desktop, Claude Code, ...) sign in
   through the navigator, which delegates the login to an upstream OpenID Connect
   provider such as Google. Identifies the caller (`client_kind:oauth`,
