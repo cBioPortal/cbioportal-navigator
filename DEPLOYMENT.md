@@ -66,7 +66,7 @@ Relevant portal settings:
 
 | Setting | Effect on navigator users |
 |---|---|
-| `dat.ttl_seconds` | Token lifetime (example config: 30 days). An expired token gives a 401 message asking for a new one |
+| `dat.ttl_seconds` | Token lifetime (example config: 30 days). An expired token is refused with a 401 asking for a new one |
 | `dat.uuid.max_number_per_user` | Default 1: downloading a new token revokes the previous one, including the one in the user's connector |
 
 Users download their token from the portal (user menu > Data Access Token).
@@ -79,8 +79,13 @@ MCP_AUTH_MODE=dat
 CBIOPORTAL_BASE_URL=https://cbioportal.example.org
 ```
 
-Requests to `/mcp` without `x-auth-token` get HTTP 401 before any tool runs,
-so a misconfigured connection fails when it connects, not mid-conversation.
+Before any MCP handling, the navigator checks the token with the portal
+(`GET /api/info` with the token, which needs a login on a private portal). A
+missing token, or one the portal refuses, gets HTTP 401, so a wrong or expired
+token fails when the client connects, not mid-conversation. If the portal
+can't be reached the request gets 503. An accepted token is checked again
+after a minute; in between, tool calls still go to the portal, which refuses
+a revoked token as before.
 `CBIOPORTAL_TOKEN` is ignored in HTTP mode. The header carries a credential,
 so serve the navigator over https only.
 
@@ -268,7 +273,7 @@ curl -s $HOST/health                       # authMode as configured
 # dat / oauth: /mcp without credentials must be refused
 curl -si -X POST $HOST/mcp -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | head -5
-# dat:   401 "Missing x-auth-token header"
+# dat:   401 "Missing x-auth-token header"; with an invalid token, 401 "cBioPortal did not accept the token .."
 # oauth:  401 with WWW-Authenticate: Bearer ... resource_metadata="$HOST/.well-known/oauth-protected-resource/mcp"
 
 # oauth: metadata must name the public host, not an internal one or a prefix

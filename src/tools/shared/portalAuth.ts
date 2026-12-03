@@ -8,7 +8,8 @@
  *
  * Where the token comes from:
  * - HTTP mode, `MCP_AUTH_MODE=dat`: the `x-auth-token` request header.
- *   index.ts rejects requests without it before any tool runs.
+ *   index.ts rejects requests without it, or with a token cBioPortal does
+ *   not accept (`checkPortalToken`), before any MCP handling.
  * - HTTP mode, `MCP_AUTH_MODE=none` (default): no token is forwarded.
  * - HTTP mode, `MCP_AUTH_MODE=oauth`: the upstream refresh token from the
  *   caller's sign-in, carried inside the navigator's own access token, when
@@ -24,6 +25,9 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
+
+import { getApiBaseUrl } from './config.js';
 
 export type AuthMode = 'none' | 'dat' | 'oauth';
 
@@ -74,6 +78,47 @@ export function runWithPortalToken<T>(
 
 export function getPortalToken(): string | undefined {
     return requestToken.getStore() ?? processToken;
+}
+
+export type PortalTokenCheck = 'valid' | 'rejected' | 'unavailable';
+
+const ACCEPTED_TTL_MS = 60_000;
+const CHECK_TIMEOUT_MS = 10_000;
+const accepted = new Map<string, number>();
+
+/**
+ * Ask cBioPortal whether it accepts `token`. `GET /api/info` requires
+ * authentication on private portals under every `dat.method`, and costs no
+ * query. An accepted token is cached for a minute (keyed by its hash), so a
+ * revoked or expired token is refused within a minute.
+ */
+export async function checkPortalToken(
+    token: string
+): Promise<PortalTokenCheck> {
+    const key = createHash('sha256').update(token).digest('hex');
+    const now = Date.now();
+    if ((accepted.get(key) ?? 0) > now) return 'valid';
+    let status: number;
+    try {
+        const response = await fetch(`${getApiBaseUrl()}/api/info`, {
+            headers: { Authorization: `Bearer ${token}` },
+            redirect: 'manual',
+            signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+        });
+        status = response.status;
+    } catch {
+        return 'unavailable';
+    }
+    if (status === 401 || status === 403) {
+        accepted.delete(key);
+        return 'rejected';
+    }
+    if (status !== 200) return 'unavailable';
+    for (const [k, expiry] of accepted) {
+        if (expiry <= now) accepted.delete(k);
+    }
+    accepted.set(key, now + ACCEPTED_TTL_MS);
+    return 'valid';
 }
 
 /** Authorization header for cBioPortal API requests, or none without a token. */

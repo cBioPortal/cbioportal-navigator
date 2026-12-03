@@ -15,8 +15,9 @@
  * - `PORT`: HTTP server port, defaults to 8002 (HTTP mode only)
  * - `MCP_AUTH_MODE`: HTTP mode only. `none` (default) forwards no credentials;
  *   `dat` requires each request to carry the caller's cBioPortal data access
- *   token in `x-auth-token` and forwards it to cBioPortal; `oauth` requires an
- *   OAuth access token issued by this server after an upstream OIDC login
+ *   token in `x-auth-token`, checks it with cBioPortal and forwards it;
+ *   `oauth` requires an OAuth access token issued by this server after an
+ *   upstream OIDC login
  *   (see oauth/config.ts for its settings) and forwards the upstream refresh
  *   token when `OAUTH_FORWARD_REFRESH_TOKEN=true`. See tools/shared/portalAuth.ts.
  * - `CBIOPORTAL_TOKEN`: stdio mode only. cBioPortal data access token forwarded
@@ -40,6 +41,7 @@ import express from 'express';
 import { setConfig } from './tools/shared/config.js';
 import {
     TOKEN_HEADER,
+    checkPortalToken,
     getAuthMode,
     normalizeToken,
     setProcessPortalToken,
@@ -113,25 +115,39 @@ async function startHttp() {
         });
     });
 
-    // dat mode: reject requests without a token before any MCP handling,
-    // so a misconfigured connection fails at connect time, not mid-chat.
-    const requireTokenHeader = (
+    // dat mode: reject a missing token, or one cBioPortal does not accept,
+    // before any MCP handling, so the connection fails at connect time.
+    const tokenRefusals = {
+        missing: [
+            401,
+            `Missing ${TOKEN_HEADER} header. This server requires the caller's cBioPortal data access token in the ${TOKEN_HEADER} request header.`,
+        ],
+        rejected: [
+            401,
+            `cBioPortal did not accept the token in the ${TOKEN_HEADER} header: it is invalid, expired, or was replaced by a newer token. Download a new data access token from the cBioPortal web page.`,
+        ],
+        unavailable: [
+            503,
+            'Could not reach cBioPortal to check the data access token. Try again later.',
+        ],
+    } as const;
+    const requireValidToken = async (
         req: express.Request,
         res: express.Response,
         next: express.NextFunction
     ) => {
-        if (normalizeToken(req.headers[TOKEN_HEADER])) return next();
-        res.status(401).json({
+        const token = normalizeToken(req.headers[TOKEN_HEADER]);
+        const check = token ? await checkPortalToken(token) : 'missing';
+        if (check === 'valid') return next();
+        const [status, message] = tokenRefusals[check];
+        res.status(status).json({
             jsonrpc: '2.0',
-            error: {
-                code: -32001,
-                message: `Missing ${TOKEN_HEADER} header. This server requires the caller's cBioPortal data access token in the ${TOKEN_HEADER} request header.`,
-            },
+            error: { code: -32001, message },
             id: null,
         });
     };
     if (authMode === 'dat') {
-        app.post('/mcp', requireTokenHeader);
+        app.post('/mcp', requireValidToken);
     }
     if (authMode === 'oauth') {
         // Behind the ingress, so per-IP rate limits on /authorize see the
