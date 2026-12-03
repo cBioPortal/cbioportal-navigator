@@ -35,6 +35,12 @@ import {
     handleNavigateToGroupComparison,
 } from './tools/navigateToGroupComparison.js';
 import { resolveCallerContext, traceToolCall } from './telemetry.js';
+import {
+    TOKEN_HEADER,
+    getAuthMode,
+    normalizeToken,
+    runWithPortalToken,
+} from './tools/shared/portalAuth.js';
 
 /**
  * Register all MCP tools with the server.
@@ -42,6 +48,7 @@ import { resolveCallerContext, traceToolCall } from './telemetry.js';
  * @param server - The MCP server instance
  */
 export function registerTools(server: McpServer): void {
+    const authMode = getAuthMode();
     const tools = [
         { create: createResolveAndRouteTool, handler: handleResolveAndRoute },
         {
@@ -81,9 +88,19 @@ export function registerTools(server: McpServer): void {
                     extra,
                     server.server.getClientVersion()
                 );
+                // Every cBioPortal call made by this tool carries the
+                // caller's own token, if any (see portalAuth.ts).
+                const token =
+                    authMode === 'dat'
+                        ? normalizeToken(
+                              extra?.requestInfo?.headers?.[TOKEN_HEADER]
+                          )
+                        : authMode === 'oauth'
+                          ? extra?.authInfo?.extra?.portalToken
+                          : undefined;
                 try {
-                    const result = await traceToolCall(tool.name, caller, () =>
-                        handler(input)
+                    const result = await runWithPortalToken(token, () =>
+                        traceToolCall(tool.name, caller, () => handler(input))
                     );
                     console.error(
                         `[Tool] ${tool.name} (${Date.now() - start}ms)`
