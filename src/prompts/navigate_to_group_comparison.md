@@ -199,6 +199,32 @@ Use `studyViewFilter` to pre-filter the cohort (e.g. restrict to TP53-mutant pat
 ```
 → The global `studyViewFilter` is merged with each group's filter. Groups contain only Female patients.
 
+### Custom groups — within a treated cohort (treatment filter)
+Treatments are not clinical attributes: filter them with `patientTreatmentFilters` (or `sampleTreatmentFilters` with `time: "Pre"`/`"Post"`). Get the exact agent name from `get_studyviewfilter_options` with `includeTreatments: true`. Inner arrays are OR, outer arrays are AND.
+```json
+{
+  "studyIds": ["brca_tcga_pan_can_atlas_2018"],
+  "studyViewFilter": {
+    "genomicProfiles": [["mutations"]],
+    "patientTreatmentFilters": {"filters": [{"filters": [{"treatment": "Tamoxifen"}]}]}
+  },
+  "groups": [
+    {
+      "name": "ATM Mutant, Tamoxifen",
+      "studyViewFilter": {
+        "geneFilters": [{
+          "molecularProfileIds": ["brca_tcga_pan_can_atlas_2018_mutations"],
+          "geneQueries": [[{"hugoGeneSymbol": "ATM"}]]
+        }]
+      }
+    },
+    {"name": "ATM Wildtype, Tamoxifen", "isUnselected": true}
+  ],
+  "tab": "mrna"
+}
+```
+→ 5 vs 230 samples. There is no "not treated with X" filter. For untreated patients, run a second comparison without the treatment filter, or build groups from explicit sample lists. Don't tell the user the portal can't filter by treatment.
+
 ### Custom groups — mutated vs wildtype using isUnselected
 ```json
 {
