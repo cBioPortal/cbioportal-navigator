@@ -43,6 +43,8 @@ Use for clinical attribute splits (one group per value/range, including merged v
 - **By studyId** — set `studyIds` in each group's `studyViewFilter`. Simple, no extra lookups. Use when each group maps cleanly to one or more whole studies.
 - **By cancer type attribute** — use `clinicalDataFilters` with exact values from `get_studyviewfilter_options`. Use when grouping within a single multi-cancer study (e.g., MSK-IMPACT), or when merging specific subtypes across studies into one group. Each group independently chooses the right attribute granularity: prefer `CANCER_TYPE` when the target has a direct match; use `CANCER_TYPE_DETAILED` when the target is a subtype within a broader category. Both attributes can be mixed across groups in the same comparison.
 
+**Same concept under different attribute names per study** (e.g. Lauren class stored as `LAUREN_CLASS` in one study, `LAUREN` in another, `PATHOLOGY_LAUREN` in a third): a single `clinicalDataFilters` entry only matches studies that have that attribute, and filters within one group are ANDed, so no clinical filter can pool them. Instead, define each group by `sampleIdentifiers` (`[{"studyId", "sampleId"}, ...]`): get the samples per harmonized value with a database query, then pass each list as that group's `studyViewFilter`. Never tell the user the tool can't pool these studies.
+
 ### studyViewFilter
 Pre-filter samples before grouping. Intersected with each group's filter. Same format as `navigate_to_study_view` filterJson. `studyIds` are auto-injected — don't include them inside.
 
