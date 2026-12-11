@@ -15,6 +15,9 @@
  * Features:
  * - Requires studyId and either patientId or sampleId
  * - Supports tabs: summary, clinicalData, pathways
+ * - resourceId opens a linked resource's tab (its embedded viewer): for the
+ *   given patient/sample after checking its resource data, or for the first
+ *   patients that have the resource when no case is given
  * - Navigation IDs (navIds) for browsing through patient cohorts
  *
  * Architecture:
@@ -36,7 +39,19 @@ import {
 } from './shared/responses.js';
 import type { ToolResponse } from './shared/types.js';
 import { loadPrompt } from './shared/promptLoader.js';
-import { getPatientViewPageDescription } from './shared/pageDescriptions.js';
+import {
+    getPatientViewPageDescription,
+    getPatientViewResourceDescription,
+} from './shared/pageDescriptions.js';
+import {
+    checkPatientResource,
+    findPatientsWithResource,
+    resourceTabId,
+} from './patientView/patientResources.js';
+import type { ResolvedStudy } from './shared/studyResolver.js';
+
+// Most patients a PatientView link carries for cohort navigation (navCaseIds).
+const PATIENT_NAV_LIMIT = 20;
 
 /**
  * Tool definition schema (without description, which is loaded at startup)
@@ -55,6 +70,12 @@ const inputSchema = {
         .optional()
         .default('summary')
         .describe('Specific tab to navigate to'),
+    resourceId: z
+        .string()
+        .optional()
+        .describe(
+            'Exact ID of a linked resource (e.g. "IDC_OHIF_MR", from the router\'s resources metadata) to open in its own tab, with the resource\'s viewer embedded in PatientView. Takes the place of tab. With patientId or sampleId, opens that case; without them, opens the first patient that has the resource, with up to 20 such patients to step through.'
+        ),
     navIds: z
         .array(
             z.object({
@@ -90,6 +111,7 @@ type NavigateToPatientViewInput = {
     patientId?: z.infer<typeof inputSchema.patientId>;
     sampleId?: z.infer<typeof inputSchema.sampleId>;
     tab?: z.infer<typeof inputSchema.tab>;
+    resourceId?: z.infer<typeof inputSchema.resourceId>;
     navIds?: z.infer<typeof inputSchema.navIds>;
     studyViewFilter?: z.infer<typeof inputSchema.studyViewFilter>;
 };
@@ -141,6 +163,11 @@ async function navigateToPatientView(
 
     // Filter path: fetch patients from filter → build cohort navigation URL
     if (params.studyViewFilter) {
+        if (params.resourceId) {
+            return createErrorResponse(
+                'resourceId is not used with studyViewFilter: pass it alone to open patients that have the resource, or with patientId or sampleId'
+            );
+        }
         const filter = { ...params.studyViewFilter, studyIds };
         const samples = await apiClient.fetchFilteredSamples(filter);
 
@@ -160,8 +187,6 @@ async function navigateToPatientView(
                 patients.push({ patientId: s.patientId, studyId: s.studyId });
             }
         }
-
-        const PATIENT_NAV_LIMIT = 20;
 
         // Large cohort: fall back to StudyView with filter applied
         if (patients.length > PATIENT_NAV_LIMIT) {
@@ -208,11 +233,34 @@ async function navigateToPatientView(
         });
     }
 
+    if (params.resourceId && !params.patientId && !params.sampleId) {
+        return openResourceOfAnyPatient(
+            params.resourceId,
+            studyIds,
+            studyDetails
+        );
+    }
+
     // Default path: navigate to a specific known patient/sample
     if (!params.patientId && !params.sampleId) {
         return createErrorResponse(
-            'Either patientId, sampleId, or studyViewFilter must be provided'
+            'Either patientId, sampleId, resourceId, or studyViewFilter must be provided'
         );
+    }
+
+    let tab: string | undefined = params.tab;
+    let resourceName: string | undefined;
+    if (params.resourceId) {
+        for (const studyId of studyIds) {
+            const check = await checkPatientResource(
+                studyId,
+                { patientId: params.patientId, sampleId: params.sampleId },
+                params.resourceId
+            );
+            if ('error' in check) return createErrorResponse(check.error);
+            resourceName = check.displayName;
+        }
+        tab = resourceTabId(params.resourceId);
     }
 
     // Build URLs for each study
@@ -221,7 +269,7 @@ async function navigateToPatientView(
             studyId,
             caseId: params.patientId,
             sampleId: params.sampleId,
-            tab: params.tab,
+            tab,
             navIds: params.navIds as
                 | Array<{ patientId: string; studyId: string }>
                 | undefined,
@@ -230,6 +278,9 @@ async function navigateToPatientView(
     });
 
     const primaryUrl = patientUrls[0].url;
+    const pageDescription = resourceName
+        ? getPatientViewResourceDescription(resourceName)
+        : getPatientViewPageDescription(tab);
 
     return createNavigationResponse(primaryUrl, {
         patientUrls: patientUrls.map((item, index) => ({
@@ -239,10 +290,86 @@ async function navigateToPatientView(
         })),
         patientId: params.patientId,
         sampleId: params.sampleId,
-        tab: params.tab,
-        hasMultipleUrls: studyIds.length > 1,
-        ...(getPatientViewPageDescription(params.tab) && {
-            pageDescription: getPatientViewPageDescription(params.tab),
+        tab,
+        ...(resourceName && {
+            resourceId: params.resourceId,
+            resourceName,
         }),
+        hasMultipleUrls: studyIds.length > 1,
+        ...(pageDescription && { pageDescription }),
+    });
+}
+
+/**
+ * Opens the resource's tab for the first patient that has it, with up to
+ * PATIENT_NAV_LIMIT such patients for cohort navigation. Studies whose
+ * resourceCounts don't list the resource are skipped, unless the portal
+ * doesn't report resourceCounts at all.
+ */
+async function openResourceOfAnyPatient(
+    resourceId: string,
+    studyIds: string[],
+    studyDetails: ResolvedStudy[]
+): Promise<ToolResponse> {
+    const candidates = studyDetails.filter(
+        (s) =>
+            !s.resources || s.resources.some((r) => r.resourceId === resourceId)
+    );
+    const patients = candidates.length
+        ? await findPatientsWithResource(
+              candidates.map((s) => s.studyId),
+              resourceId
+          )
+        : [];
+
+    if (patients.length === 0) {
+        const available = studyDetails
+            .map(
+                (s) =>
+                    `${s.studyId}: ${
+                        s.resources?.length
+                            ? s.resources
+                                  .map(
+                                      (r) =>
+                                          `${r.resourceId} (${r.displayName})`
+                                  )
+                                  .join(', ')
+                            : 'none'
+                    }`
+            )
+            .join('; ');
+        return createErrorResponse(
+            `No patient has a "${resourceId}" resource in ${studyIds.join(', ')}. Resources that open in PatientView: ${available}.`
+        );
+    }
+
+    const navIds = patients.slice(0, PATIENT_NAV_LIMIT);
+    const first = navIds[0];
+    const resourceName =
+        studyDetails
+            .flatMap((s) => s.resources ?? [])
+            .find((r) => r.resourceId === resourceId)?.displayName ??
+        resourceId;
+    const url = buildPatientUrl({
+        studyId: first.studyId,
+        caseId: first.patientId,
+        tab: resourceTabId(resourceId),
+        navIds,
+    });
+
+    return createNavigationResponse(url, {
+        studyIds,
+        studies: studyDetails.map((s) => ({
+            studyId: s.studyId,
+            name: s.name,
+        })),
+        firstPatientId: first.patientId,
+        firstStudyId: first.studyId,
+        tab: resourceTabId(resourceId),
+        resourceId,
+        resourceName,
+        patientsWithResource: patients.length,
+        navigablePatientCount: navIds.length,
+        pageDescription: getPatientViewResourceDescription(resourceName),
     });
 }

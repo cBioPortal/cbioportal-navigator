@@ -19,13 +19,19 @@
  *
  * Search behavior:
  * Keywords are matched case-insensitively against studyId, name, description,
- * and cancer type. A study matches if any keyword appears in any field.
+ * cancer type and the names of the study's linked resources (e.g. "Magnetic
+ * Resonance"). A study matches if every keyword appears in some field.
  *
  * @packageDocumentation
  */
 
+import type { CancerStudy } from 'cbioportal-ts-api-client';
 import { apiClient } from './cbioportalClient.js';
 import { PortalAuthError } from './portalAuth.js';
+import {
+    toStudyResources,
+    type StudyResource,
+} from '../patientView/patientResources.js';
 
 export interface ResolvedStudy {
     studyId: string;
@@ -33,39 +39,53 @@ export interface ResolvedStudy {
     description?: string;
     cancerType?: string;
     allSampleCount?: number;
+    // Undefined when the portal doesn't report resourceCounts.
+    resources?: StudyResource[];
+}
+
+function toResolvedStudy(study: CancerStudy): ResolvedStudy {
+    return {
+        studyId: study.studyId,
+        name: study.name,
+        description: study.description,
+        cancerType: study.cancerType?.name,
+        allSampleCount: study.allSampleCount,
+        resources: study.resourceCounts
+            ? toStudyResources(study.resourceCounts)
+            : undefined,
+    };
+}
+
+/** The lowercased text keywords are matched against. */
+export function studySearchText(study: ResolvedStudy): string {
+    return [
+        study.studyId,
+        study.name,
+        study.description,
+        study.cancerType,
+        ...(study.resources ?? []).map((r) => r.displayName),
+    ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
 }
 
 export class StudyResolver {
     /**
      * Search for studies by keywords
-     * Returns studies where ALL keywords match studyId, name, description, or cancer type
+     * Returns studies where ALL keywords match studyId, name, description,
+     * cancer type, or a linked resource name
      */
     async search(keywords: string[]): Promise<ResolvedStudy[]> {
-        const allStudies = await apiClient.getAllStudies();
-
-        const matches = allStudies.filter((study) => {
-            const searchText = [
-                study.studyId,
-                study.name,
-                study.description,
-                study.cancerType?.name,
-            ]
-                .filter(Boolean)
-                .join(' ')
-                .toLowerCase();
-
+        const allStudies = (await apiClient.getAllStudies()).map(
+            toResolvedStudy
+        );
+        return allStudies.filter((study) => {
+            const searchText = studySearchText(study);
             return keywords.every((kw) =>
                 searchText.includes(kw.toLowerCase())
             );
         });
-
-        return matches.map((study) => ({
-            studyId: study.studyId,
-            name: study.name,
-            description: study.description,
-            cancerType: study.cancerType?.name,
-            allSampleCount: study.allSampleCount,
-        }));
     }
 
     /**
@@ -85,15 +105,7 @@ export class StudyResolver {
      * Get study details by ID
      */
     async getById(studyId: string): Promise<ResolvedStudy> {
-        const study = await apiClient.getStudy(studyId);
-
-        return {
-            studyId: study.studyId,
-            name: study.name,
-            description: study.description,
-            cancerType: study.cancerType?.name,
-            allSampleCount: study.allSampleCount,
-        };
+        return toResolvedStudy(await apiClient.getStudy(studyId));
     }
 }
 

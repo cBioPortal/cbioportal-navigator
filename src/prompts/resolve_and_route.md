@@ -12,7 +12,7 @@ Resolves study identifiers (keywords → studyIds), handles ambiguity, and retur
 After resolving studies, choose one or more based on the user's intent:
 
 - `navigate_to_study_view` — cohort overview, clinical distributions, gene filters
-- `navigate_to_patient_view` — individual patient profiles
+- `navigate_to_patient_view` — individual patient profiles and their linked resources (imaging, slides)
 - `navigate_to_results_view` — gene alteration analysis (OncoPrint, mutations, comparison, plots)
 - `navigate_to_group_comparison` — subgroup comparison by clinical attributes or custom groups
 
@@ -22,7 +22,7 @@ After resolving studies, choose one or more based on the user's intent:
 
 ### Keyword Extraction
 
-Provide 1-3 SPECIFIC keywords. Use AND logic across studyId, name, description, cancerType.
+Provide 1-3 SPECIFIC keywords. Use AND logic across studyId, name, description, cancerType, and linked resource names.
 
 - **Use:** cancer types (`lung`, `melanoma`), subtypes (`adenocarcinoma`, `squamous`), sources (`TCGA`, `MSK`, `ICGC`), identifiers (`pan_can_atlas`, `pediatric`)
 - **Avoid:** generic terms (`cancer`, `tumor`, `study`, `patients`, `genomic`) — they match most studies
@@ -32,10 +32,14 @@ Provide 1-3 SPECIFIC keywords. Use AND logic across studyId, name, description, 
 | "lung cancer studies" | `["lung"]` (not `["lung", "cancer"]`) |
 | "TCGA lung adenocarcinoma" | `["TCGA", "lung", "adenocarcinoma"]` |
 | "MSK breast cancer" | `["MSK", "breast"]` |
+| "studies with MRI" | `["magnetic resonance"]` |
+| "TCGA studies with pathology slides" | `["TCGA", "slide"]` |
+
+Linked resources are matched by their display name, not by abbreviation: `magnetic resonance` (MRI), `computed tomography` (CT), `positron emission tomography` (PET), `slide` (pathology/H&E slides), `mxif` (multiplexed immunofluorescence).
 
 ### Result Ranking
 
-All matching studies are returned (capped at 40), ranked by: keyword match count (primary) → sample count (secondary). Top 5 receive full metadata (clinicalAttributes, molecularProfiles); the rest receive basic info only (studyId, name, sampleCount, profiles).
+All matching studies are returned (capped at 40), ranked by: keyword match count (primary) → sample count (secondary). Top 5 receive full metadata (clinicalAttributes, molecularProfiles, resources); the rest receive basic info only (studyId, name, sampleCount, profiles, resources).
 
 ### Study Selection
 
@@ -74,11 +78,13 @@ After resolving studies, use these rules to choose the right navigation tool(s).
 Evaluate in order. **First match wins.**
 
 ### Rule 1 → `navigate_to_patient_view`
-**Patient or Sample ID explicitly mentioned, OR user wants to browse individual patients from a filtered cohort.**
-View a patient's complete profile, clinical timeline, genomic alterations, or compare samples from the same patient. Also use when user wants to page through a filtered set of patients one by one.
+**A specific patient or sample is the subject (its ID given by the user or found by an earlier query), the user wants to see a linked resource (an MRI scan, a pathology slide), OR user wants to browse individual patients from a filtered cohort.**
+View a patient's complete profile, clinical timeline, genomic alterations, linked resources (an MRI scan, a pathology slide), or compare samples from the same patient. Also use when user wants to page through a filtered set of patients one by one.
 
 - "Show me patient TCGA-001 details"
 - "What mutations does patient ID 12345 have?"
+- "Open the pathology slides of patient TCGA-B8-4143"
+- "Show me a CT scan from TCGA kidney cancer"
 - "Show me all the patients in DLBCL TCGA PanCan Atlas who are Hispanic or Latino"
 - "Browse female patients with TP53 mutations"
 
@@ -188,6 +194,7 @@ The router returns `studiesWithMetadata` containing:
 - **genericAssayProfiles** _(optional)_ — generic assay profile IDs (e.g., genetic ancestry, mutational signatures). Call `get_studyviewfilter_options` with `genericAssayProfileIds` to get entity stableIds and values.
 - **heatmapProfileIds** _(optional)_ — mRNA/protein/methylation profile IDs eligible for oncoprint heatmap tracks (`navigate_to_results_view`'s `oncoprintHeatmapTracks`). Use the exact ID, not a suffix.
 - **availableComparisonTabs** — which comparison tabs this study supports (e.g., `["overlap","clinical","survival","alterations","mutations","mrna"]`). Use when selecting `tab` for `navigate_to_group_comparison` or `comparison/{subtab}` for `navigate_to_results_view`.
+- **resources** _(optional)_ — linked resources a patient can open in PatientView, each with `resourceId`, `displayName` (e.g. `Magnetic Resonance`) and `patientCount`. Pass the `resourceId` to `navigate_to_patient_view`.
 - **treatments** — not returned by default. Call `get_studyviewfilter_options` with `includeTreatments: true` to fetch drug/agent names when the user asks about treatment filters.
 
 ### Filter Construction
@@ -200,6 +207,6 @@ The router returns `studiesWithMetadata` containing:
 
 ## Universal Rules
 
-- **Never guess** study IDs, clinical values, molecular profile IDs, or patient IDs — use exact values from tool responses (case-sensitive)
+- **Never guess** study IDs, clinical values, molecular profile IDs, resource IDs, or patient IDs — use exact values from tool responses (case-sensitive)
 - **Gene symbols:** always UPPERCASE HUGO symbols (TP53, not p53; EGFR, not ErbB1)
 - **Link First:** generate and provide URL to user immediately after constructing parameters

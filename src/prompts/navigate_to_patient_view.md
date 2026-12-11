@@ -10,6 +10,7 @@ Generates direct URL to cBioPortal PatientView — individual patient/sample det
 - Clinical timeline (diagnosis, treatments, events)
 - Genomic alterations (mutations, CNV, fusions)
 - Pathway analysis
+- Linked resources (imaging series, pathology slides, ...), each in its own tab with the resource's viewer embedded
 
 ---
 
@@ -25,6 +26,13 @@ Array of study IDs from router response. When multiple studies provided, generat
 
 ### tab (optional)
 `"summary"` (default), `"clinicalData"`, `"pathways"`
+
+### resourceId (optional)
+Opens a linked resource's tab instead of `tab`: the resource's viewer (an MRI or CT series, a slide viewer, ...) embedded in PatientView. When the user wants to see an image or slide, link here rather than only to the external viewer URL.
+- Exact resource ID from the router's `resources` metadata (e.g. `IDC_OHIF_CT`).
+- **With `patientId` or `sampleId`:** opens that case's tab. If the case lacks the resource, the tool returns an error listing the resources it does have.
+- **Without them:** opens the first patient that has the resource, with up to 20 such patients to step through (arrow keys). Use this when the user wants an example rather than a particular patient.
+- Not used with `studyViewFilter`.
 
 ### navIds (optional)
 Enables cohort navigation. Rarely used — only if user explicitly requests it.
@@ -65,6 +73,25 @@ Use `studyViewFilter` when the user wants to **browse individual patients** from
 {
   "studyIds": ["luad_tcga_pan_can_atlas_2018"],
   "patientId": "TCGA-05-4244"
+}
+```
+
+**User:** "Open the CT scan of patient TCGA-B8-4143 in TCGA kidney clear cell carcinoma"
+
+```json
+{
+  "studyIds": ["kirc_tcga_pan_can_atlas_2018"],
+  "patientId": "TCGA-B8-4143",
+  "resourceId": "IDC_OHIF_CT"
+}
+```
+
+**User:** "Show me a PET scan from TCGA lung adenocarcinoma"
+
+```json
+{
+  "studyIds": ["luad_tcga_pan_can_atlas_2018"],
+  "resourceId": "IDC_OHIF_PT"
 }
 ```
 
