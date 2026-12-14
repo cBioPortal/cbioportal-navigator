@@ -18,13 +18,17 @@
  * 4. AI calls the recommended nav tool with resolved studyIds
  *
  * The tool provides study metadata (clinical attributes, molecular profiles,
- * treatments) so the AI can decide which navigation tool(s) to call next.
+ * linked resources) so the AI can decide which navigation tool(s) to call next.
  *
  * @packageDocumentation
  */
 
 import { z } from 'zod';
-import { studyResolver, type ResolvedStudy } from './shared/studyResolver.js';
+import {
+    studyResolver,
+    studySearchText,
+    type ResolvedStudy,
+} from './shared/studyResolver.js';
 import { studyViewDataClient } from './studyView/studyViewDataClient.js';
 import { createDataResponse, createErrorResponse } from './shared/responses.js';
 import type { ToolResponse } from './shared/types.js';
@@ -154,15 +158,7 @@ async function resolveAndRoute(params: ToolInput): Promise<ToolResponse> {
         const sortedMatches = matches
             .map((study) => {
                 // Count how many keywords match this study
-                const searchText = [
-                    study.studyId,
-                    study.name,
-                    study.description,
-                    study.cancerType,
-                ]
-                    .filter(Boolean)
-                    .join(' ')
-                    .toLowerCase();
+                const searchText = studySearchText(study);
 
                 const matchCount = studyKeywords.filter((kw) =>
                     searchText.includes(kw.toLowerCase())
@@ -274,6 +270,9 @@ async function resolveAndRoute(params: ToolInput): Promise<ToolResponse> {
                         heatmapProfileIds,
                     }),
                     availableComparisonTabs,
+                    ...(study.resources?.length && {
+                        resources: study.resources,
+                    }),
                 },
             };
         })
@@ -312,6 +311,7 @@ async function resolveAndRoute(params: ToolInput): Promise<ToolResponse> {
                 mrna: false,
                 protein: false,
             },
+            ...(study.resources?.length && { resources: study.resources }),
         };
     });
 

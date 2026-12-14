@@ -49,12 +49,18 @@ Six tools: `resolve_and_route`, `get_studyviewfilter_options`, `navigate_to_stud
 
     Not implemented: a shared replay guard.
 
+17. **PatientView Resource Tabs** — Linked resources (IDC OHIF for MRI/CT/PET, IDC SLIM for slides, MxIF, ...) open in PatientView's `openResource_<resourceId>` tab, which embeds the resource's viewer. Discovery needs no other MCP server:
+    - **Which studies/resources**: the study list the resolver already fetches (`getAllStudiesUsingGET`, SUMMARY) carries `resourceCounts` (patient- and sample-level resources with patient counts), so `resolve_and_route` returns `resources` for every study at no extra API cost, and keyword search also matches resource display names (`["magnetic resonance"]` finds studies with MRI). Display names, not abbreviations, are what match; the prompt maps MRI/CT/PET to them.
+    - **Which patient**: `navigate_to_patient_view` with `resourceId` and no case lists the study's patients with that resource (`GET /studies/{id}/resource-data-all?resourceId=`) and opens the first, with up to 20 in `navCaseIds` (the same limit as the `studyViewFilter` path, see 7); switching patients keeps the tab. With `patientId`/`sampleId`, it checks the case's own resource data (`getAllResourceDataOf{Patient,Sample}InStudyUsingGET`) and on a miss errors with the resources the case has, because the frontend shows the tab only when the case has data and otherwise silently falls back to the summary tab.
+    - `WSI_SAMPLE`/`WSI_PATIENT` are excluded (no resource tab), as are study-level resources. `openResource_<id>` works in both resource-tab designs (checked in frontend v6.4.0, v7.2.8 and master): the older one opens it from the URL for any resource with data; the per-resource tabs (v7.2.x) render it as the viewer-only tab for resources without metadata columns, or adopt it next to the `resourceTable_<id>` table tab. `filesAndLinks` and `resourceTable_<id>` are not exposed: with per-resource tabs the former is only shown when the patient has none, and the latter is not the viewer.
+    - Not implemented: legacy `HE`/`MSK_HNE` tabs are hidden by the frontend when `wsi_tile_server_url` is configured; the navigator doesn't read portal config, so on such a portal a link to them lands on the summary tab.
+
 ## Frontend Reference (cbioportal-frontend)
 
 Key enums/types referenced by this project:
 
 - **PatientViewPageTabs** (`PatientViewPageTabs.tsx`): `summary`, `genomicEvolution`, `clinicalData`, `filesAndLinks`, `pathologyReport`, `tissueImage`, `MSKTissueImage`, `trialMatchTab`, `mutationalSignatures`, `pathways`
-  - We expose only always-visible: `summary`, `clinicalData`, `pathways`
+  - We expose only always-visible: `summary`, `clinicalData`, `pathways`, plus resource viewer tabs `openResource_<resourceId>` via `resourceId` (see 17)
 - **ResultsViewTab** (`ResultsViewPageHelpers.tsx`): `oncoprint`, `survival` (redirect→comparison), `cancerTypesSummary`, `mutualExclusivity`, `plots`, `mutations`, `structuralVariants`, `coexpression`, `comparison`, `cnSegments`, `network`, `pathways`, `expression` (redirect), `download`
   - `cnSegments`: runtime-validated via `validateTabAvailability` (shared with StudyView); ~57% of studies have segment data
   - `structuralVariants`: inferred from profile IDs (look for `_sv`/`_fusion`/`_structural_variants`)

@@ -20,7 +20,7 @@ Returns exact valid values for clinical attributes and generic assay entities. R
 
 **Step 3: Navigation tool(s)** (choose based on user intent — see `resolve_and_route` tool description for selection guide)
 - `navigate_to_study_view` — cohort overview, filtered patient groups
-- `navigate_to_patient_view` — individual patient profiles
+- `navigate_to_patient_view` — individual patient profiles and their linked resources (imaging, slides)
 - `navigate_to_results_view` — gene alteration analysis, OncoPrint, altered vs unaltered comparison
 - `navigate_to_group_comparison` — subgroup comparison via custom groups (clinical attribute splits, multi-cohort, gene-based)
 

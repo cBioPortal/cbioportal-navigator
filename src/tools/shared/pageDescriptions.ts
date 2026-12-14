@@ -161,6 +161,12 @@ export function getPatientViewPageDescription(
     return PATIENT_VIEW_DESCRIPTIONS[tab];
 }
 
+export function getPatientViewResourceDescription(
+    resourceName: string
+): string {
+    return `Embedded viewer for the patient's ${resourceName} resource, shown inside the patient page.`;
+}
+
 export function getStudyViewPageDescription(
     tab: string | undefined,
     context?: PlotsDescriptionContext
