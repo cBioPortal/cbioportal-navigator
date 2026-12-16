@@ -176,6 +176,46 @@ Use `studyViewFilter` to pre-filter the cohort (e.g. restrict to TP53-mutant pat
 }
 ```
 
+### Custom groups — two attributes crossed in one plot (e.g. sex × expression)
+A comparison takes more than two groups, and each group's filter can combine several conditions (AND). To show "high vs low in males and females in the same graph", build one group per combination. Don't split it into one comparison per sex or tell the user it can't be done. Take the cutoffs from `get_studyviewfilter_options`.
+```json
+{
+  "studyIds": ["skcm_tcga_gdc"],
+  "groups": [
+    {
+      "name": "KDM6A top quartile, Female",
+      "studyViewFilter": {
+        "clinicalDataFilters": [{"attributeId": "SEX", "values": [{"value": "Female"}]}],
+        "genomicDataFilters": [{"hugoGeneSymbol": "KDM6A", "profileType": "mrna_seq_tpm", "values": [{"start": 4.69885}]}]
+      }
+    },
+    {
+      "name": "KDM6A top quartile, Male",
+      "studyViewFilter": {
+        "clinicalDataFilters": [{"attributeId": "SEX", "values": [{"value": "Male"}]}],
+        "genomicDataFilters": [{"hugoGeneSymbol": "KDM6A", "profileType": "mrna_seq_tpm", "values": [{"start": 4.69885}]}]
+      }
+    },
+    {
+      "name": "KDM6A bottom quartile, Female",
+      "studyViewFilter": {
+        "clinicalDataFilters": [{"attributeId": "SEX", "values": [{"value": "Female"}]}],
+        "genomicDataFilters": [{"hugoGeneSymbol": "KDM6A", "profileType": "mrna_seq_tpm", "values": [{"end": 2.2355}]}]
+      }
+    },
+    {
+      "name": "KDM6A bottom quartile, Male",
+      "studyViewFilter": {
+        "clinicalDataFilters": [{"attributeId": "SEX", "values": [{"value": "Male"}]}],
+        "genomicDataFilters": [{"hugoGeneSymbol": "KDM6A", "profileType": "mrna_seq_tpm", "values": [{"end": 2.2355}]}]
+      }
+    }
+  ],
+  "tab": "survival"
+}
+```
+→ Four curves in one Kaplan-Meier plot: 68, 50, 35 and 83 samples. The log-rank test on the page is across all four groups; for a single pair, build a comparison with just those two.
+
 ### Custom groups — with global pre-filter
 ```json
 {
