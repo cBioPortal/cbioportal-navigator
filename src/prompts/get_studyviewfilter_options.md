@@ -146,7 +146,7 @@ Use `value` strings from `profileType: "mutations"` results:
 
 ### `mutationDataFilters` — mutated vs not mutated (MUTATED categorization)
 
-No need to query — values are always `"Mutated"` and `"Not Mutated"`. Use directly:
+No need to query — values are always `"MUTATED"` and `"NOT_MUTATED"` (upper case, with the underscore; the display labels "Mutated" / "Not Mutated" match no samples). `NOT_MUTATED` covers only samples profiled for the gene. Use directly:
 
 ```json
 {
@@ -154,7 +154,7 @@ No need to query — values are always `"Mutated"` and `"Not Mutated"`. Use dire
     "hugoGeneSymbol": "EGFR",
     "profileType": "mutations",
     "categorization": "MUTATED",
-    "values": [[{"value": "Mutated"}]]
+    "values": [[{"value": "MUTATED"}]]
   }]
 }
 ```

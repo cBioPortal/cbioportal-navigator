@@ -226,6 +226,40 @@ Use `studyViewFilter` to pre-filter the cohort (e.g. restrict to TP53-mutant pat
 ```
 → `genomicProfiles: [["mutations"]]` pre-filters the cohort to mutation-profiled samples before groups are built. "EGFR Wildtype" = mutation-profiled samples NOT in the EGFR Mutant group — unprofiled samples are excluded. Always add `genomicProfiles` to the global `studyViewFilter` for mutation-based wildtype groups.
 
+### Custom groups — one mutation type vs not mutated
+`isUnselected` means "everyone not in the other groups", so it is wildtype only when the other group holds **all** mutated samples. When the group is a subset (nonsense, truncating, one hotspot), the complement also contains samples with other mutations in that gene. Use `NOT_MUTATED` for the wildtype group instead.
+```json
+{
+  "studyIds": ["msk_impact_50k_2026"],
+  "groups": [
+    {
+      "name": "NF1 nonsense",
+      "studyViewFilter": {
+        "mutationDataFilters": [{
+          "hugoGeneSymbol": "NF1",
+          "profileType": "mutations",
+          "categorization": "MUTATION_TYPE",
+          "values": [[{"value": "Nonsense_Mutation"}]]
+        }]
+      }
+    },
+    {
+      "name": "NF1 not mutated",
+      "studyViewFilter": {
+        "mutationDataFilters": [{
+          "hugoGeneSymbol": "NF1",
+          "profileType": "mutations",
+          "categorization": "MUTATED",
+          "values": [[{"value": "NOT_MUTATED"}]]
+        }]
+      }
+    }
+  ],
+  "tab": "survival"
+}
+```
+→ 939 vs 51,087 samples. With `isUnselected` the second group would be 53,392, including 2,305 samples with a different NF1 mutation.
+
 ### Custom groups — gene A mutant vs gene B mutant (mutation-specific comparison)
 Use when the user says "mutant vs mutant" — each group filtered to that gene's mutations only, not all alterations.
 ```json
